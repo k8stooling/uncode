@@ -1,4 +1,4 @@
-IMAGE ?= unkernel-selfhost:dev
+IMAGE ?= uncode:dev
 .PHONY: fetch image run smoke dev clean
 fetch:   ## fetch + verify + patch pinned upstream into build/
 	./deploy/fetch.sh

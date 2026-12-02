@@ -2,3 +2,6 @@
 vendor/
 build/
 node_modules/
+# deployment values hold environment specifics: never commit
+values-*.yaml
+!values-*example.yaml

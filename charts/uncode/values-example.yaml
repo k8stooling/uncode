@@ -1,0 +1,15 @@
+# Copy to values-<cluster>.yaml (git-ignored, never commit) and adjust.
+ingress:
+  enabled: true
+  className: traefik-external
+  annotations:
+    cert-manager.io/cluster-issuer: digicert-caas
+  hosts:
+    - host: uncode.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - hosts:
+        - uncode.example.com
+      secretName: uncode-tls

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: uncode
+description: Self-hosted unkernel (Linux on WebAssembly, Debian) served as a static site
+type: application
+version: 2026.12.2
+appVersion: "v2026.12.2"
+home: https://github.com/k8stooling/uncode
+sources:
+  - https://github.com/k8stooling/uncode
+  - https://github.com/pithings/unkernel
