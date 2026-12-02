@@ -1,0 +1,5 @@
+.git
+.cache
+build/src/node_modules
+build/src/web/node_modules
+build/src/web/.output

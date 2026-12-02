@@ -1,0 +1,47 @@
+# Plain HTTP inside the container: TLS is terminated by the ingress controller.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	root * /srv
+
+	# Cross-origin isolation (SharedArrayBuffer). Needs a secure context at the
+	# browser, i.e. the ingress must serve HTTPS (or use localhost).
+	header {
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy require-corp
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	# Debian image: read with Range requests, content-addressed name -> immutable.
+	@distros path /distros/*
+	header @distros {
+		Cross-Origin-Resource-Policy same-origin
+		Cache-Control "public, max-age=31536000, immutable"
+	}
+	# Hashed build output.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	# Must be revalidated on every load.
+	@nocache path /vm-sw.js /vm-ws.js /index.html /
+	header @nocache Cache-Control no-cache
+
+	@health path /healthz
+	respond @health "ok" 200
+
+	# Serve Nitro's precompressed .gz/.br where present; compress the rest.
+	file_server {
+		precompressed br gzip
+	}
+	encode zstd gzip {
+		match {
+			header Content-Type application/wasm*
+			header Content-Type text/*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+		}
+	}
+}
