@@ -8,7 +8,17 @@
  import { isHeld, isRunning, useStore } from "../../store.ts";
  import { clearTransfers, markSeen, useGuestClipSeq, useTransfers, type Transfer } from "../../transfers.ts";
  import { getCurrent } from "../../wayland/state.ts";
-@@ -289,10 +290,20 @@
+@@ -100,7 +101,8 @@
+ export function TransfersItem(props: AppletItemProps) {
+ 	const s = useSummary();
+ 	const busy = s.busy > 0 || s.active.length > 0;
+-	if (!busy && !s.news.length && !s.kept && !props.open) return null;
++	// uncode: also shown when the browser can share a host folder, whose button is in the panel
++	if (!busy && !s.news.length && !s.kept && !props.open && !hostFolderSupported()) return null;
+ 	const failed = !busy && s.news.some((t) => t.state === "failed");
+ 	const title = busy
+ 		? ["Transfers", ...s.active.filter((t) => !t.app).map(line), ...s.running.map((i) => `Installing ${i.title}${i.progress != null ? `: ${fmtPct(i.progress)}` : ""}`)].join("\n")
+@@ -289,10 +291,20 @@
  	input.click();
  }
  
@@ -29,7 +39,7 @@
  	// What finished until it closes is not news.
  	useEffect(() => { markSeen(); return markSeen; }, []);
  	useEffect(() => { if (s.news.length) markSeen(); }, [s.news.length]);
-@@ -306,6 +317,16 @@
+@@ -306,6 +318,16 @@
  				<>
  					<button id={`tb-${ID}-clear`} type="button" className="btn btn-sm my-1 pointer-coarse:h-9" disabled={!s.finished.length}
  						title="Forget the finished transfers" onClick={() => clearTransfers()}>Clear</button>
