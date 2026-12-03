@@ -1,0 +1,23 @@
+# epoxy-server defaults for the container. The chart overrides this file from a ConfigMap
+# (values: wisp.config). Reached through `kubectl port-forward`, never exposed by an ingress.
+[server]
+bind = ["tcp", "0.0.0.0:4000"]
+transport = "websocket"
+resolve_ipv6 = false
+tcp_nodelay = true
+non_ws_response = "wisp"
+
+[wisp]
+wisp_v2 = true
+allow_wsproxy = true
+buffer_size = 128
+
+[stream]
+allow_udp = true
+allow_direct_ip = true
+# The pod sits inside the cluster network: keep the guest out of it.
+allow_loopback = false
+allow_multicast = false
+allow_global = true
+allow_non_global = false
+tcp_nodelay = true
