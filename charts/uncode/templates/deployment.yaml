@@ -13,6 +13,8 @@ spec:
     metadata:
       labels:
         {{- include "uncode.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -47,11 +49,18 @@ spec:
               mountPath: /data
             - name: config
               mountPath: /config
+            - name: runtime-config
+              mountPath: /srv/config.json
+              subPath: config.json
+              readOnly: true
       volumes:
         - name: data
           emptyDir: {}
         - name: config
           emptyDir: {}
+        - name: runtime-config
+          configMap:
+            name: {{ include "uncode.fullname" . }}-config
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -20,5 +20,7 @@ RUN pnpm build:web && node deploy/extract-index.mjs web/.output
 FROM docker.io/library/caddy:2-alpine
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/web/.output/public /srv
+# Guest boot provisioning, served unauthenticated at /provision (nothing environment specific in it).
+COPY provision/ /srv/provision/
 EXPOSE 8080
 USER 65532:65532

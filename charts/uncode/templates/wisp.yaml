@@ -1,0 +1,94 @@
+{{- if .Values.wisp.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "uncode.fullname" . }}-wisp
+  labels:
+    {{- include "uncode.labels" . | nindent 4 }}
+    app.kubernetes.io/component: wisp
+data:
+  config.toml: |
+    {{- .Values.wisp.config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "uncode.fullname" . }}-wisp
+  labels:
+    {{- include "uncode.labels" . | nindent 4 }}
+    app.kubernetes.io/component: wisp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "uncode.wisp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "uncode.wisp.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Values.wisp.config | sha256sum }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: wisp
+          image: "{{ .Values.wisp.image.repository }}:{{ .Values.wisp.image.tag }}"
+          imagePullPolicy: {{ .Values.wisp.image.pullPolicy }}
+          args: ["/etc/epoxy/config.toml"]
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: wisp
+              containerPort: 4000
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: wisp
+          livenessProbe:
+            tcpSocket:
+              port: wisp
+            initialDelaySeconds: 5
+          resources:
+            {{- toYaml .Values.wisp.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/epoxy
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "uncode.fullname" . }}-wisp
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+# ClusterIP only, on purpose: reach it with
+#   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "uncode.fullname" . }}-wisp {{ .Values.wisp.service.port }}:{{ .Values.wisp.service.port }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "uncode.fullname" . }}-wisp
+  labels:
+    {{- include "uncode.labels" . | nindent 4 }}
+    app.kubernetes.io/component: wisp
+spec:
+  type: ClusterIP
+  ports:
+    - name: wisp
+      port: {{ .Values.wisp.service.port }}
+      targetPort: wisp
+      protocol: TCP
+  selector:
+    {{- include "uncode.wisp.selectorLabels" . | nindent 4 }}
+{{- end }}

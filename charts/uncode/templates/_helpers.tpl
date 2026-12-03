@@ -26,3 +26,10 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 app.kubernetes.io/name: {{ include "uncode.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+
+{{/* Wisp pods get their own name label: the main Service/Deployment select on name+instance only,
+     and a Deployment selector is immutable, so wisp must not match them. */}}
+{{- define "uncode.wisp.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "uncode.name" . }}-wisp
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}

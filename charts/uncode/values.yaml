@@ -55,3 +55,63 @@ ingress:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# Runtime configuration the page reads from /config.json (rendered from this, so no rebuild per environment).
+config:
+  # Defaults of the VM (a URL parameter or a setting saved in the browser still wins). cpus needs
+  # worker mode and is capped at the browser's threads; mem is MiB; datasize is GiB (minimum 4).
+  vm:
+    cpus: 2
+    mem: 2048
+    datasize: 6
+  # Wisp servers the guest races for its network. Empty = the build's default (same-origin /wisp/).
+  # The first deployment is reached through `kubectl port-forward svc/<release>-wisp 4000:4000`.
+  wispServers:
+    - ws://localhost:4000
+
+# Boot provisioning: bootstrap.sh + playbook.yml baked into the image, served unauthenticated
+# under /provision (nothing environment specific in them). Own Ingress, no auth middleware.
+provision:
+  enabled: true
+  path: /provision
+  ingress:
+    annotations: {}
+
+# epoxy-tls wisp server (wisp/Dockerfile). ClusterIP only: no ingress, use kubectl port-forward
+# (authenticated by your kubeconfig, audited by the API server).
+wisp:
+  enabled: true
+  image:
+    repository: ghcr.io/k8stooling/epoxy-wisp
+    tag: "9cde724"   # epoxy-tls commit, released independently of uncode
+    pullPolicy: IfNotPresent
+  service:
+    port: 4000
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  # Full epoxy-server config.toml. The guest must not reach the cluster network, hence non_global=false.
+  config: |
+    [server]
+    bind = ["tcp", "0.0.0.0:4000"]
+    transport = "websocket"
+    resolve_ipv6 = false
+    tcp_nodelay = true
+    non_ws_response = "wisp"
+
+    [wisp]
+    wisp_v2 = true
+    allow_wsproxy = true
+    buffer_size = 128
+
+    [stream]
+    allow_udp = true
+    allow_direct_ip = true
+    allow_loopback = false
+    allow_multicast = false
+    allow_global = true
+    allow_non_global = false
+    tcp_nodelay = true

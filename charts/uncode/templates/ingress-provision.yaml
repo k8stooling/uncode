@@ -1,0 +1,42 @@
+{{- if and .Values.ingress.enabled .Values.provision.enabled }}
+{{- $fullName := include "uncode.fullname" . -}}
+# Unauthenticated on purpose: bootstrap.sh and playbook.yml hold nothing environment specific.
+# A separate Ingress (no oauth middleware); Traefik's longest-prefix rule picks it over "/".
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullName }}-provision
+  labels:
+    {{- include "uncode.labels" . | nindent 4 }}
+  annotations:
+    {{- /* TLS/entrypoint annotations are inherited from ingress.annotations; neither the auth middleware nor cert-manager (the TLS secret is shared with the main ingress) */}}
+    {{- range $k, $v := .Values.ingress.annotations }}
+    {{- if and (ne $k "traefik.ingress.kubernetes.io/router.middlewares") (not (hasPrefix "cert-manager.io/" $k)) }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+    {{- end }}
+    {{- range $k, $v := .Values.provision.ingress.annotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          - path: {{ $.Values.provision.path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  number: {{ $.Values.service.port }}
+    {{- end }}
+{{- end }}
