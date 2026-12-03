@@ -24,7 +24,7 @@
       - {name: gh, repo: cli/cli, url: "https://github.com/cli/cli/releases/download/{v}/gh_{n}_linux_arm64.tar.gz", bin: "gh_{n}_linux_arm64/bin/gh"}
       - {name: kubectl-gs, repo: giantswarm/kubectl-gs, url: "https://github.com/giantswarm/kubectl-gs/releases/download/{v}/kubectl-gs-{v}-linux-arm64.tar.gz", bin: "kubectl-gs-{v}-linux-arm64/kubectl-gs"}
       - {name: kubelogin, repo: Azure/kubelogin, url: "https://github.com/Azure/kubelogin/releases/download/{v}/kubelogin-linux-arm64.zip", bin: "bin/linux_arm64/kubelogin"}
-      - {name: kubazulo, repo: k8stooling/kubazulo, url: "https://github.com/k8stooling/kubazulo/releases/download/{v}/kubazulo-linux-arm64-{v}.tar.gz", bin: "kubazulo"}
+      - {name: kubazulo, repo: k8stooling/kubazulo, url: "https://github.com/k8stooling/kubazulo/releases/download/{v}/kubazulo-linux-arm64-{v}.tar.gz", bin: "kubazulo-linux-arm64-{v}"}
       - {name: eksctl, repo: eksctl-io/eksctl, url: "https://github.com/eksctl-io/eksctl/releases/download/{v}/eksctl_Linux_arm64.tar.gz", bin: "eksctl"}
       - {name: tfswitch, repo: warrensbox/terraform-switcher, url: "https://github.com/warrensbox/terraform-switcher/releases/download/{v}/terraform-switcher_{v}_linux_arm64.tar.gz", bin: "tfswitch"}
       - {name: saml2aws, repo: Versent/saml2aws, url: "https://github.com/Versent/saml2aws/releases/download/{v}/saml2aws_{n}_linux_arm64.tar.gz", bin: "saml2aws"}
