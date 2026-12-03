@@ -18,6 +18,8 @@ for p in patches/*.patch; do
   [ -e "$p" ] && patch -d build/src -p1 < "$p"
 done
 node deploy/verify-release.mjs
+# new files of ours (no upstream counterpart) are copied over the patched source
+if [ -d overlay ]; then cp -r overlay/. build/src/; fi
 ln -f .cache/debian.erofs build/release/debian.erofs 2>/dev/null || cp .cache/debian.erofs build/release/debian.erofs
 ln -f .cache/unkernel.wasm build/release/unkernel.wasm 2>/dev/null || cp .cache/unkernel.wasm build/release/unkernel.wasm
 echo "upstream $UK_RELEASE ready in build/"

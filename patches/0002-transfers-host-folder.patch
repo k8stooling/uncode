@@ -1,0 +1,48 @@
+--- a/web/src/components/applets/Transfers.tsx
++++ b/web/src/components/applets/Transfers.tsx
+@@ -45,6 +45,7 @@
+ import { uploadFiles } from "../../drop.ts";
+ import { cancelInstall, showInstaller, useInstalls, type Install } from "../../installer.ts";
+ import { KW } from "../../kw.ts";
++import { hostFolderSupported, hostMounted, mountHostFolder, savedFolderName, HOST_MOUNT } from "../../hostfolder.ts";
+ import { isHeld, isRunning, useStore } from "../../store.ts";
+ import { clearTransfers, markSeen, useGuestClipSeq, useTransfers, type Transfer } from "../../transfers.ts";
+ import { getCurrent } from "../../wayland/state.ts";
+@@ -289,10 +290,20 @@
+ 	input.click();
+ }
+ 
++/** uncode: mount a folder of the host at /mnt/host (hostfolder.ts); from the click, which the picker needs. */
++function openHostFolder(reuse: boolean): void {
++	mountHostFolder({ reuse }).then(
++		(name) => KW.ui!.toast(`${name} is mounted at ${HOST_MOUNT}`),
++		(e: unknown) => { if ((e as { name?: string })?.name !== "AbortError") KW.ui!.toast(`Host folder: ${(e as Error)?.message ?? e}`); },
++	);
++}
++
+ export function TransfersPanel(props: PopoverProps) {
+ 	const s = useSummary();
+ 	const running = useStore((st) => isRunning(st) && !isHeld(st));
+ 	const installs = useInstalls();
++	const [saved, setSaved] = useState<string | null>(null);
++	useEffect(() => { void savedFolderName().then(setSaved); }, []);
+ 	// What finished until it closes is not news.
+ 	useEffect(() => { markSeen(); return markSeen; }, []);
+ 	useEffect(() => { if (s.news.length) markSeen(); }, [s.news.length]);
+@@ -306,6 +317,16 @@
+ 				<>
+ 					<button id={`tb-${ID}-clear`} type="button" className="btn btn-sm my-1 pointer-coarse:h-9" disabled={!s.finished.length}
+ 						title="Forget the finished transfers" onClick={() => clearTransfers()}>Clear</button>
++					{hostFolderSupported() && (
++						<>
++							{saved && !hostMounted() && (
++								<button id={`tb-${ID}-reconnect`} type="button" className="btn btn-sm my-1 pointer-coarse:h-9" disabled={!running}
++									title={`Mount ${saved} again at ${HOST_MOUNT}`} onClick={() => openHostFolder(true)}>Reconnect {saved}</button>
++							)}
++							<button id={`tb-${ID}-hostfolder`} type="button" className="btn btn-sm my-1 pointer-coarse:h-9" disabled={!running}
++								title={running ? `Share a folder of the host with the guest, at ${HOST_MOUNT}` : "Once the system runs"} onClick={() => openHostFolder(false)}>Open host folder…</button>
++						</>
++					)}
+ 					<button id={`tb-${ID}-send`} type="button" data-autofocus="" className="btn btn-sm btn-primary my-1 pointer-coarse:h-9" disabled={!running}
+ 						title={running ? "Pick files of the host to copy into the guest's ~/Downloads" : "Once the system runs"} onClick={sendFiles}>Send files…</button>
+ 				</>
