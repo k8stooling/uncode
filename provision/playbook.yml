@@ -31,6 +31,7 @@
       - {name: mongosh, repo: mongodb-js/mongosh, url: "https://github.com/mongodb-js/mongosh/releases/download/{v}/mongosh-{n}-linux-arm64.tgz", bin: "mongosh-{n}-linux-arm64/bin/mongosh"}
     gh_debs:
       - {name: kafkactl, repo: deviceinsight/kafkactl, url: "https://github.com/deviceinsight/kafkactl/releases/download/{v}/kafkactl_{n}_linux_arm64.deb"}
+      - {name: sofka, repo: nklmilojevic/sofka, url: "https://github.com/nklmilojevic/sofka/releases/download/{v}/sofka_{n}_arm64.deb"}
       - {name: atlas, repo: mongodb/mongodb-atlas-cli, url: "https://github.com/mongodb/mongodb-atlas-cli/releases/download/{v}/mongodb-atlas-cli_{n}_linux_arm64.deb"}
 
   tasks:
