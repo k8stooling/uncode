@@ -6,4 +6,4 @@ metadata:
     {{- include "uncode.labels" . | nindent 4 }}
 data:
   config.json: |
-    {{- dict "wispServers" (.Values.config.wispServers | default list) "vm" (.Values.config.vm | default dict) | toPrettyJson | nindent 4 }}
+    {{- dict "wispServers" (.Values.config.wispServers | default list) "vm" (.Values.config.vm | default dict) "routes" .Values.config.routes | toPrettyJson | nindent 4 }}

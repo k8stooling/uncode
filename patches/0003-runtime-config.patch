@@ -4,11 +4,11 @@
  // The page's guest network: the SDK's NetStack over Wisp servers, with the
  // plain-HTTP hosts of the route table (config.ts DEFAULT_ROUTES) answered by
  // fetch() (the SDK's fetchRoutes()).
-+import { RUNTIME_DEFAULTS } from "./config.ts";
++import { RUNTIME_DEFAULTS, RUNTIME_ROUTES } from "./config.ts";
  import { NetStack, fetchRoutes, wispBackend, type NetSpec, type TailscaleSpec } from "./sdk.ts";
  
  /** The project's Wisp server. It accepts only the page's origins (unkernel.dev, and localhost for the dev server). */
-@@ -21,7 +22,23 @@
+@@ -21,7 +22,24 @@
   * project's. A page served elsewhere needs its own: built with KW_WISP, or
   * loaded with ?wisp=, which overrides both.
   */
@@ -17,7 +17,7 @@
 +
 +/**
 + * selfhost: the deployment's /config.json (rendered by the Helm chart) before anything reads the config:
-+ *   {"wispServers": [...], "vm": {"cpus": 2, "mem": 2048, "datasize": 6}}
++ *   {"wispServers": [...], "routes": false, "vm": {"cpus": 2, "mem": 2048, "datasize": 6}}
 + * wispServers replaces the build's default list in place; vm sets the defaults of ?cpus= ?mem= ?datasize=
 + * (a URL parameter or a saved setting still wins). A missing or invalid file changes nothing.
 + */
@@ -25,8 +25,9 @@
 +	try {
 +		const r = await fetch("/config.json", { cache: "no-cache", signal: AbortSignal.timeout(3000) });
 +		if (!r.ok) return;
-+		const c = (await r.json()) as { wispServers?: unknown; vm?: Record<string, unknown> };
++		const c = (await r.json()) as { wispServers?: unknown; routes?: unknown; vm?: Record<string, unknown> };
 +		if (Array.isArray(c.wispServers) && c.wispServers.length && c.wispServers.every((u) => typeof u === "string")) (DEFAULT_WISP_SERVERS as string[]).splice(0, Infinity, ...c.wispServers.map(wispUrl));
++		if (c.routes === false) RUNTIME_ROUTES.enabled = false;
 +		for (const k of ["cpus", "mem", "datasize"]) { const n = Number(c.vm?.[k]); if (Number.isInteger(n) && n > 0) RUNTIME_DEFAULTS[k] = String(n); }
 +	} catch { /* no config: the build's defaults stay */ }
 +}
@@ -53,12 +54,14 @@
  KW.ui = ui;
 --- a/web/src/config.ts
 +++ b/web/src/config.ts
-@@ -653,9 +653,13 @@
+@@ -653,9 +653,15 @@
  /** A touch device or a mobile user agent (Config.mobile). */
  export const isMobile = (): boolean => isCoarse() || isMobileUA();
  
 +/** selfhost: defaults of ?cpus= ?mem= ?datasize= from the deployment (net.ts applyRuntimeConfig); saved settings and the URL win. */
 +export const RUNTIME_DEFAULTS: Record<string, string> = {};
++/** selfhost: false (config.json "routes": false) = ?routes=0 for every load: no plain-HTTP host is answered from a third-party mirror, all of it goes through Wisp. */
++export const RUNTIME_ROUTES = { enabled: true };
 +
  export function readConfig(search: string = location.search, saved: Record<string, string> = loadSettings()): Config {
  	const url = new URLSearchParams(search);
@@ -67,3 +70,12 @@
  	for (const k of SETTING_NAMES) if (url.has(k)) params.set(k, url.get(k)!);
  	if (params.get("net") === "0") params.set("wisp", "0");
  	params.delete("net");
+@@ -753,7 +759,7 @@
+ 		cmdlineGiven: !!append || !!root,
+ 		net: wispParam !== "0",
+ 		wisp: wisp?.length ? wisp : null,
+-		routes: url.get("routes") === "0" ? null : { ...DEFAULT_ROUTES },
++		routes: url.get("routes") === "0" || !RUNTIME_ROUTES.enabled ? null : { ...DEFAULT_ROUTES },
+ 		tailscaleParam,
+ 		// Not started at all while the URL's settings wait for the user (not even on the saved ones).
+ 		tailscale: tailscaleParam && !tailscaleWhy && !tailscaleAsk ? {
