@@ -1,0 +1,128 @@
+---
+# uncode guest toolchain (Debian, aarch64, emulated). Mirrors the code-server Containerfile minus code-server.
+# Standalone, runs against localhost as root: ansible-playbook -i localhost, -c local playbook.yml [-e force_update=true]
+# Latest versions are resolved when run; installed tools are left alone unless force_update=true.
+- name: Provision the uncode guest
+  hosts: all
+  become: false
+  gather_facts: true
+  vars:
+    force_update: false
+    arch: arm64
+    bin_dir: /usr/local/bin
+    tmp: /var/tmp/uncode-provision
+    ansible_collections_path: /usr/local/lib/ansible/collections
+    apt_packages: [git, git-lfs, jq, curl, unzip, ca-certificates, bind9-dnsutils, socat, tcpdump, netcat-openbsd,
+      iproute2, openssh-client, zsh, fish, htop, procps, locales, lsb-release, python3]
+    pip_packages: [ansible, ansible-lint, ansible-dev-tools, openshift, kubernetes, boto3, botocore, awscli, netaddr,
+      jmespath, passlib]
+    galaxy_collections: [kubernetes.core, community.aws, awx.awx, community.general, amazon.aws, ansible.posix,
+      ansible.netcommon]
+    # GitHub release tools. {v} = tag, {n} = tag without leading v. `bin` = path of the binary inside the archive.
+    # kubectl-config-merge has no arm64 build: `kubectl config view --flatten` covers it (see summary).
+    gh_tools:
+      - {name: gh, repo: cli/cli, url: "https://github.com/cli/cli/releases/download/{v}/gh_{n}_linux_arm64.tar.gz", bin: "gh_{n}_linux_arm64/bin/gh"}
+      - {name: kubectl-gs, repo: giantswarm/kubectl-gs, url: "https://github.com/giantswarm/kubectl-gs/releases/download/{v}/kubectl-gs-{v}-linux-arm64.tar.gz", bin: "kubectl-gs-{v}-linux-arm64/kubectl-gs"}
+      - {name: kubelogin, repo: Azure/kubelogin, url: "https://github.com/Azure/kubelogin/releases/download/{v}/kubelogin-linux-arm64.zip", bin: "bin/linux_arm64/kubelogin"}
+      - {name: kubazulo, repo: k8stooling/kubazulo, url: "https://github.com/k8stooling/kubazulo/releases/download/{v}/kubazulo-linux-arm64-{v}.tar.gz", bin: "kubazulo"}
+      - {name: eksctl, repo: eksctl-io/eksctl, url: "https://github.com/eksctl-io/eksctl/releases/download/{v}/eksctl_Linux_arm64.tar.gz", bin: "eksctl"}
+      - {name: tfswitch, repo: warrensbox/terraform-switcher, url: "https://github.com/warrensbox/terraform-switcher/releases/download/{v}/terraform-switcher_{v}_linux_arm64.tar.gz", bin: "tfswitch"}
+      - {name: saml2aws, repo: Versent/saml2aws, url: "https://github.com/Versent/saml2aws/releases/download/{v}/saml2aws_{n}_linux_arm64.tar.gz", bin: "saml2aws"}
+      - {name: kubent, repo: doitintl/kube-no-trouble, url: "https://github.com/doitintl/kube-no-trouble/releases/download/{v}/kubent-{n}-linux-arm64.tar.gz", bin: "kubent"}
+      - {name: mongosh, repo: mongodb-js/mongosh, url: "https://github.com/mongodb-js/mongosh/releases/download/{v}/mongosh-{n}-linux-arm64.tgz", bin: "mongosh-{n}-linux-arm64/bin/mongosh"}
+    gh_debs:
+      - {name: kafkactl, repo: deviceinsight/kafkactl, url: "https://github.com/deviceinsight/kafkactl/releases/download/{v}/kafkactl_{n}_linux_arm64.deb"}
+      - {name: atlas, repo: mongodb/mongodb-atlas-cli, url: "https://github.com/mongodb/mongodb-atlas-cli/releases/download/{v}/mongodb-atlas-cli_{n}_linux_arm64.deb"}
+
+  tasks:
+    - name: Refuse to run as non-root
+      ansible.builtin.assert:
+        that: ansible_user_id == 'root'
+        fail_msg: run as root (the bootstrap does)
+
+    - name: Scratch directory
+      ansible.builtin.file: {path: "{{ tmp }}", state: directory, mode: "0700"}
+
+    - name: Debian packages
+      ansible.builtin.apt:
+        name: "{{ apt_packages }}"
+        state: "{{ 'latest' if force_update | bool else 'present' }}"
+        update_cache: true
+        cache_valid_time: 3600
+
+    # ---- Python tooling: ansible etc. into /opt/ansible with uv (bootstrap.sh already made the venv) ----
+    - name: Python packages in /opt/ansible
+      ansible.builtin.command:
+        argv: "{{ ['uv', 'pip', 'install', '--quiet', '--python', '/opt/ansible/bin/python'] + (['--upgrade'] if force_update | bool else []) + [item] }}"
+      environment: {UV_NO_CACHE: "1"}
+      loop: "{{ pip_packages }}"
+      register: pip_out
+      changed_when: "'Installed' in pip_out.stderr or 'Installed' in pip_out.stdout"
+      failed_when: false          # one bad wheel under emulation must not stop the rest
+
+    - name: Ansible collections
+      ansible.builtin.command:
+        argv: [/opt/ansible/bin/ansible-galaxy, collection, install, "{{ item }}", -p, "{{ ansible_collections_path }}"]
+      environment: {ANSIBLE_COLLECTIONS_PATH: "{{ ansible_collections_path }}"}
+      args:
+        creates: "{{ ansible_collections_path }}/ansible_collections/{{ item | replace('.', '/') }}"
+      loop: "{{ galaxy_collections }}"
+      failed_when: false
+
+    - name: Make /opt/ansible/bin and the collections path the default
+      ansible.builtin.copy:
+        dest: /etc/profile.d/uncode.sh
+        mode: "0644"
+        content: |
+          export PATH=/opt/ansible/bin:$PATH
+          export ANSIBLE_COLLECTIONS_PATH={{ ansible_collections_path }}
+
+    # ---- helm, kubectl: not GitHub-asset shaped ----
+    - name: Latest helm tag
+      ansible.builtin.uri:
+        url: https://github.com/helm/helm/releases/latest
+        follow_redirects: none
+        status_code: 302
+      register: helm_rel
+      when: force_update | bool or not lookup('ansible.builtin.file', bin_dir ~ '/helm', errors='ignore')
+      failed_when: false
+
+    - name: helm
+      ansible.builtin.unarchive:
+        src: "https://get.helm.sh/helm-{{ helm_rel.location | basename }}-linux-arm64.tar.gz"
+        dest: "{{ tmp }}"
+        remote_src: true
+      when: helm_rel.location is defined
+      register: helm_dl
+      failed_when: false
+    - name: helm install
+      ansible.builtin.copy: {src: "{{ tmp }}/linux-arm64/helm", dest: "{{ bin_dir }}/helm", mode: "0755", remote_src: true}
+      when: helm_dl is succeeded and helm_dl is changed
+
+    - name: Latest kubectl version
+      ansible.builtin.uri: {url: https://dl.k8s.io/release/stable.txt, return_content: true}
+      register: kubectl_ver
+      when: force_update | bool or not lookup('ansible.builtin.file', bin_dir ~ '/kubectl', errors='ignore')
+      failed_when: false
+    - name: kubectl
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_ver.content | trim }}/bin/linux/arm64/kubectl"
+        dest: "{{ bin_dir }}/kubectl"
+        mode: "0755"
+        force: true
+      when: kubectl_ver.content is defined
+      failed_when: false
+
+    # ---- GitHub release tools ----
+    - name: Install GitHub release tools
+      ansible.builtin.include_tasks: ghtool.yml
+      loop: "{{ gh_tools }}"
+      loop_control: {loop_var: tool}
+
+    - name: Install GitHub release .deb packages
+      ansible.builtin.include_tasks: ghdeb.yml
+      loop: "{{ gh_debs }}"
+      loop_control: {loop_var: tool}
+
+    - name: Clean scratch
+      ansible.builtin.file: {path: "{{ tmp }}", state: absent}

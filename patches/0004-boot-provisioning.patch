@@ -1,0 +1,19 @@
+--- a/web/src/boot.ts
++++ b/web/src/boot.ts
+@@ -38,6 +38,7 @@
+ import { KW } from "./kw.ts";
+ import { showcaseFromUrl, waitPort } from "./launcher.ts";
+ import { browserNet, browserNetSpec } from "./net.ts";
++import { provisionGuest } from "./provision.ts";
+ import { openCommand } from "./open.ts";
+ import { store } from "./prefs.ts";
+ import { attachPreview, closePreview, openPreview, previewState, previewSupported, previewUrl } from "./preview.ts";
+@@ -682,6 +683,8 @@
+ 	// What the base booted (/run/kw-base: the image id, the upper layer), for the
+ 	// Environment rows, About and diagnostics.
+ 	void guestReady.then(showBase, () => {});
++	// selfhost: boot provisioning (provision.ts): detached, needs the network, never blocks the boot.
++	if (cfg.net) void guestReady.then((vm) => provisionGuest(vm, (m) => ui.log(m, "h")), () => {});
+ 	KW.preview = { open: openPreview, close: closePreview, url: previewUrl };
+ 	// Paste, the key bar, the touch controls and the shortcuts act on the current window.
+ 	// The console minimizes itself once the system runs if nobody used it (autohide.ts); these count as use.

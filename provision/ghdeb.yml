@@ -1,0 +1,22 @@
+---
+# Included by playbook.yml: one GitHub release .deb.
+- name: "{{ tool.name }}: skip if installed"
+  ansible.builtin.command: dpkg-query -W {{ tool.pkg | default(tool.name) }}
+  register: present
+  changed_when: false
+  failed_when: false
+- name: "{{ tool.name }}: install or update"
+  when: present.rc != 0 or force_update | bool
+  block:
+    - name: "{{ tool.name }}: latest tag"
+      ansible.builtin.uri:
+        url: "https://github.com/{{ tool.repo }}/releases/latest"
+        follow_redirects: none
+        status_code: 302
+      register: rel
+    - name: "{{ tool.name }}: install"
+      ansible.builtin.apt:
+        deb: "{{ tool.url | replace('{v}', rel.location | basename) | replace('{n}', rel.location | basename | regex_replace('^v', '')) }}"
+  rescue:
+    - name: "{{ tool.name }}: skipped"
+      ansible.builtin.debug: {msg: "{{ tool.name }} not installed: {{ ansible_failed_result.msg | default('failed') }}"}

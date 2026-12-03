@@ -1,0 +1,35 @@
+---
+# Included by playbook.yml: one GitHub release archive -> binary in bin_dir. Latest tag via the
+# /releases/latest redirect (not the API: 60 anonymous requests/hour per egress IP).
+- name: "{{ tool.name }}: skip if installed"
+  ansible.builtin.stat: {path: "{{ bin_dir }}/{{ tool.name }}"}
+  register: present
+- name: "{{ tool.name }}: install or update"
+  when: not present.stat.exists or force_update | bool
+  block:
+    - name: "{{ tool.name }}: latest tag"
+      ansible.builtin.uri:
+        url: "https://github.com/{{ tool.repo }}/releases/latest"
+        follow_redirects: none
+        status_code: 302
+      register: rel
+    - name: "{{ tool.name }}: version"
+      ansible.builtin.set_fact:
+        v: "{{ rel.location | basename }}"
+        n: "{{ rel.location | basename | regex_replace('^v', '') }}"
+    - name: "{{ tool.name }}: work dir"
+      ansible.builtin.file: {path: "{{ tmp }}/{{ tool.name }}", state: directory, mode: "0700"}
+    - name: "{{ tool.name }}: download and unpack"
+      ansible.builtin.unarchive:
+        src: "{{ tool.url | replace('{v}', v) | replace('{n}', n) }}"
+        dest: "{{ tmp }}/{{ tool.name }}"
+        remote_src: true
+    - name: "{{ tool.name }}: install"
+      ansible.builtin.copy:
+        src: "{{ tmp }}/{{ tool.name }}/{{ tool.bin | replace('{v}', v) | replace('{n}', n) }}"
+        dest: "{{ bin_dir }}/{{ tool.name }}"
+        mode: "0755"
+        remote_src: true
+  rescue:
+    - name: "{{ tool.name }}: skipped"
+      ansible.builtin.debug: {msg: "{{ tool.name }} not installed: {{ ansible_failed_result.msg | default('failed') }}"}
