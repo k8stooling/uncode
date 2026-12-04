@@ -4,6 +4,12 @@ metadata:
   name: {{ include "uncode.fullname" . }}-config
   labels:
     {{- include "uncode.labels" . | nindent 4 }}
+{{- /* Shown in the guest's banner when `uncode-provision` cannot reach the network. */ -}}
+{{- $hint := .Values.config.provisionHint -}}
+{{- if and (not $hint) .Values.wisp.enabled -}}
+{{- $port := int .Values.wisp.service.port -}}
+{{- $hint = printf "Needs the Wisp connection. On your machine: kubectl port-forward -n %s svc/%s-wisp %d:%d" .Release.Namespace (include "uncode.fullname" .) $port $port -}}
+{{- end }}
 data:
   config.json: |
-    {{- dict "wispServers" (.Values.config.wispServers | default list) "vm" (.Values.config.vm | default dict) "routes" .Values.config.routes | toPrettyJson | nindent 4 }}
+    {{- dict "wispServers" (.Values.config.wispServers | default list) "vm" (.Values.config.vm | default dict) "routes" .Values.config.routes "provisionHint" ($hint | default "") | toPrettyJson | nindent 4 }}

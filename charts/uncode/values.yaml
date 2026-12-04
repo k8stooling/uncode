@@ -67,6 +67,9 @@ config:
   # false = every plain-HTTP host goes through Wisp. The default (true) answers deb.debian.org and a few
   # others from mirror.unkernel.dev, which only accepts the Origin of unkernel.dev: it returns 403 here.
   routes: false
+  # Text of the guest's banner when `uncode-provision` finds no network. Empty = a kubectl port-forward
+  # command for this release (when wisp is enabled).
+  provisionHint: ""
   # Wisp servers the guest races for its network. Empty = the build's default (same-origin /wisp/).
   # The first deployment is reached through `kubectl port-forward svc/<release>-wisp 4000:4000`.
   wispServers:
