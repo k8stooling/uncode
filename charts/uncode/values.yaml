@@ -67,9 +67,15 @@ config:
   # false = every plain-HTTP host goes through Wisp. The default (true) answers deb.debian.org and a few
   # others from mirror.unkernel.dev, which only accepts the Origin of unkernel.dev: it returns 403 here.
   routes: false
-  # Text of the guest's banner when `uncode-provision` finds no network. Empty = a kubectl port-forward
-  # command for this release (when wisp is enabled).
-  provisionHint: ""
+  # The guest's banner: shown in interactive shells until the VM is provisioned (/var/lib/uncode/done),
+  # and by `uncode-provision` when it cannot reach the network. Plain text, rendered with tpl (so
+  # {{ .Release.Namespace }} and the like work). Empty = no banner.
+  banner: |
+    This VM is not provisioned yet (uv, ansible, kubectl, helm, ...).
+      Run:  sudo uncode-provision      (takes a long time: start it inside tmux)
+      Log:  /var/lib/uncode/bootstrap.log      Update later: sudo uncode-provision --force
+      Needs the Wisp connection, on your machine:
+        kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "uncode.fullname" . }}-wisp {{ .Values.wisp.service.port }}:{{ .Values.wisp.service.port }}
   # Wisp servers the guest races for its network. Empty = the build's default (same-origin /wisp/).
   # The first deployment is reached through `kubectl port-forward svc/<release>-wisp 4000:4000`.
   wispServers:
