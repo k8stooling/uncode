@@ -1,0 +1,23 @@
+--- a/web/src/style.css
++++ b/web/src/style.css
+@@ -16,10 +16,19 @@
+ @import "@fontsource-variable/geist";
+ @import "@fontsource-variable/geist-mono";
+ 
++/* selfhost: icon glyphs (Nerd Font symbols, a subset of Geist Mono Nerd Font Mono; fonts/NOTICE.md) for prompts such as
++   powerlevel10k. Only the private use areas, so the text stays Geist Mono; fetched when an icon is first shown. */
++@font-face {
++	font-family: "Uncode Symbols";
++	font-style: normal; font-weight: 400; font-display: swap;
++	src: url("./fonts/uncode-symbols.woff2") format("woff2");
++	unicode-range: U+E000-F8FF, U+F0000-FFFFD;
++}
++
+ /* ---- theme and tokens ---------------------------------------------------- */
+ @theme {
+ 	--font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+-	--font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "Roboto Mono", "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace;
++	--font-mono: "Geist Mono Variable", "Uncode Symbols", ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "Roboto Mono", "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace;
+ 
+ 	--color-bg: #000;
+ 	--color-surface: #0a0a0a;
