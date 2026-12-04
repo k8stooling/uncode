@@ -1,0 +1,6 @@
+# uncode: shared git settings, included from /etc/gitconfig. Your identity, signing and credentials are yours:
+# put them in ~/.gitconfig, which overrides this. (The many `g...` aliases come from oh-my-zsh's git plugin.)
+[alias]
+	lg = log --color --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit
+[init]
+	defaultBranch = main

@@ -76,6 +76,10 @@ config:
       Log:  /var/lib/uncode/bootstrap.log      Update later: sudo uncode-provision --force
       Needs the Wisp connection, on your machine:
         kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "uncode.fullname" . }}-wisp {{ .Values.wisp.service.port }}:{{ .Values.wisp.service.port }}
+  # ARA server (https://ara.recordsansible.com) that ansible-playbook in the guest reports to, e.g.
+  # http://ara-server.ci.svc.cluster.local:8000. Empty = no ARA. The wrapper probes it first and
+  # skips it silently when it does not answer; the log file /var/log/ansible.log is always written.
+  araServer: ""
   # Wisp servers the guest races for its network. Empty = the build's default (same-origin /wisp/).
   # The first deployment is reached through `kubectl port-forward svc/<release>-wisp 4000:4000`.
   wispServers:
@@ -105,6 +109,9 @@ wisp:
       memory: 64Mi
     limits:
       memory: 256Mi
+  # Let the guest reach non-global addresses (cluster services, pod IPs): needed for e.g. the ARA server.
+  # Off by default; an environment that already runs a similar proxy sets it in its values file.
+  allowNonGlobal: false
   # Full epoxy-server config.toml. The guest must not reach the cluster network, hence non_global=false.
   config: |
     [server]
@@ -125,5 +132,5 @@ wisp:
     allow_loopback = false
     allow_multicast = false
     allow_global = true
-    allow_non_global = false
+    allow_non_global = {{ .Values.wisp.allowNonGlobal }}
     tcp_nodelay = true

@@ -1,0 +1,19 @@
+#!/bin/sh
+# uncode: ansible-playbook (the one from /opt/ansible) with the ARA callback switched on when the ARA server
+# answers. Every run is logged to /var/log/ansible/ansible.log either way (/etc/ansible/ansible.cfg).
+#   UNCODE_NO_ARA=1 ansible-playbook ...   skips ARA for one run
+# The server is /etc/uncode/ara (the chart's config.araServer). An unreachable server is not an error: the
+# play goes on, unrecorded in ARA, and this says so instead of ARA's five "callback dispatch failed" warnings.
+real=/opt/ansible/bin/ansible-playbook
+ara=$(cat /etc/uncode/ara 2>/dev/null)
+if [ -n "$ara" ] && [ -z "${ARA_API_SERVER:-}${UNCODE_NO_ARA:-}" ]; then
+	code=$(curl -sS -m 2 -o /dev/null -w '%{http_code}' "$ara/api/v1/" 2>/dev/null)
+	case $code in
+	2??)
+		ANSIBLE_CALLBACK_PLUGINS=$(/opt/ansible/bin/python -m ara.setup.callback_plugins 2>/dev/null)${ANSIBLE_CALLBACK_PLUGINS:+:$ANSIBLE_CALLBACK_PLUGINS}
+		export ANSIBLE_CALLBACK_PLUGINS ARA_API_CLIENT=http ARA_API_SERVER=$ara ARA_API_TIMEOUT=10 ;;
+	*)
+		echo "uncode: ARA server $ara not usable (HTTP ${code:-none}): this run is not recorded in ARA; it is in /var/log/ansible/ansible.log" >&2 ;;
+	esac
+fi
+exec "$real" "$@"

@@ -1,0 +1,50 @@
+---
+# Included by playbook.yml: krew (kubectl plugin manager) with a system-wide plugin directory, so every user has
+# the plugins; per-user `kubectl krew install` still works. arm64 builds of krew and of the plugins.
+- name: krew present
+  ansible.builtin.stat: {path: /usr/local/krew/bin/kubectl-krew}
+  register: krew_bin
+
+- name: Install or update krew
+  when: not krew_bin.stat.exists or force_update | bool
+  block:
+    - name: krew tag
+      ansible.builtin.uri:
+        url: https://github.com/kubernetes-sigs/krew/releases/latest
+        follow_redirects: none
+        status_code: 302
+      register: krew_rel
+    - name: krew work dir
+      ansible.builtin.file: {path: "{{ tmp }}/krew", state: directory, mode: "0700"}
+    - name: download krew
+      ansible.builtin.unarchive:
+        src: "https://github.com/kubernetes-sigs/krew/releases/download/{{ krew_rel.location | basename }}/krew-linux_arm64.tar.gz"
+        dest: "{{ tmp }}/krew"
+        remote_src: true
+    - name: install krew into /usr/local/krew
+      ansible.builtin.command:
+        cmd: "{{ tmp }}/krew/krew-linux_arm64 install krew"
+      environment: {KREW_ROOT: /usr/local/krew}
+      register: krew_self
+      changed_when: "'Installed' in krew_self.stdout or 'Installed' in krew_self.stderr"
+  rescue:
+    - name: krew skipped
+      ansible.builtin.debug: {msg: "krew not installed: {{ ansible_failed_result.msg | default('failed') }}"}
+
+- name: krew plugins
+  ansible.builtin.command:
+    argv: "{{ ['/usr/local/krew/bin/kubectl-krew', 'install' if not force_update | bool else 'upgrade', item] }}"
+  environment: {KREW_ROOT: /usr/local/krew}
+  loop: "{{ krew_plugins }}"
+  register: krew_out
+  changed_when: "'Installed plugin' in krew_out.stdout or 'Upgraded plugin' in krew_out.stdout"
+  failed_when: krew_out.rc != 0 and 'already installed' not in krew_out.stderr and 'already installed' not in krew_out.stdout
+  when: krew_bin.stat.exists or (krew_self is defined and krew_self is succeeded)
+  ignore_errors: true
+
+- name: kubectl-view_configmap (the user's own plugin script)
+  ansible.builtin.get_url:
+    url: "{{ provision_url }}/files/bin/kubectl-view_configmap"
+    dest: /usr/local/bin/kubectl-view_configmap
+    mode: "0755"
+    force: true

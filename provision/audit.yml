@@ -1,0 +1,36 @@
+---
+# Included by playbook.yml: an audit trail for ansible runs on this VM.
+#   /etc/ansible/ansible.cfg           log_path: every run of any user is appended to /var/log/ansible/ansible.log
+#   /usr/local/bin/ansible-playbook    wrapper: reports to ARA when the server answers, else says so and carries on
+#   /etc/uncode/ara                    the ARA server (chart: config.araServer; the page writes it at boot)
+# ARA's callback plugin is installed with ansible into /opt/ansible.
+- name: ara client in /opt/ansible
+  ansible.builtin.command:
+    argv: "{{ ['uv', 'pip', 'install', '--quiet', '--python', '/opt/ansible/bin/python'] + (['--upgrade'] if force_update | bool else []) + ['ara'] }}"
+  environment: {UV_NO_CACHE: "1"}
+  register: ara_out
+  changed_when: "'Installed' in ara_out.stderr or 'Installed' in ara_out.stdout"
+  failed_when: false
+
+- name: Log directory (sticky like /tmp, so every user can append and none can delete another's log)
+  ansible.builtin.file: {path: /var/log/ansible, state: directory, mode: "1777"}
+
+- name: Log file (world-writable, append-only for the group of runs that follow)
+  ansible.builtin.file: {path: /var/log/ansible/ansible.log, state: touch, mode: "0666", modification_time: preserve, access_time: preserve}
+
+- name: /etc/ansible
+  ansible.builtin.file: {path: /etc/ansible, state: directory, mode: "0755"}
+
+- name: ansible.cfg
+  ansible.builtin.get_url:
+    url: "{{ provision_url }}/files/ansible/ansible.cfg"
+    dest: /etc/ansible/ansible.cfg
+    mode: "0644"
+    force: true
+
+- name: ansible-playbook wrapper
+  ansible.builtin.get_url:
+    url: "{{ provision_url }}/files/bin/ansible-playbook"
+    dest: /usr/local/bin/ansible-playbook
+    mode: "0755"
+    force: true

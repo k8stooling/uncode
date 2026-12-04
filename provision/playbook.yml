@@ -13,7 +13,17 @@
     tmp: /var/tmp/uncode-provision
     ansible_collections_path: /usr/local/lib/ansible/collections
     apt_packages: [git, git-lfs, jq, curl, unzip, ca-certificates, bind9-dnsutils, socat, tcpdump, netcat-openbsd,
-      iproute2, openssh-client, zsh, fish, htop, procps, locales, lsb-release, python3]
+      iproute2, openssh-client, zsh, fish, htop, procps, locales, lsb-release, python3,
+      zsh-autosuggestions, zsh-syntax-highlighting, eza, bat, fzf, zoxide, highlight, tmux, yq, ripgrep, fd-find]
+    # Shared zsh profile (provision/files/zsh): oh-my-zsh and powerlevel10k are cloned, read-only, under uncode_dir.
+    # `ref` is a tag, branch or commit; ohmyzsh has no release tags, so it follows master (force_update moves it).
+    uncode_dir: /usr/local/share/uncode
+    git_clones:
+      - {name: oh-my-zsh, repo: "https://github.com/ohmyzsh/ohmyzsh.git", ref: master}
+      - {name: powerlevel10k, repo: "https://github.com/romkatv/powerlevel10k.git", ref: v1.21.0}
+    # gitstatusd (powerlevel10k's git daemon) is fetched by p10k's own installer, which checks a sha256.
+    krew_plugins: [neat, stern, whoami]
+    provision_url: "{{ lookup('ansible.builtin.file', '/etc/uncode/origin') | trim }}/provision"
     pip_packages: [ansible, ansible-lint, ansible-dev-tools, openshift, kubernetes, boto3, botocore, awscli, netaddr,
       jmespath, passlib]
     galaxy_collections: [kubernetes.core, community.aws, awx.awx, community.general, amazon.aws, ansible.posix,
@@ -69,13 +79,17 @@
       loop: "{{ galaxy_collections }}"
       failed_when: false
 
-    - name: Make /opt/ansible/bin and the collections path the default
+    # The one owner of /etc/profile.d/uncode.sh (zsh's shared zshrc sources it too). /usr/local/bin comes first on
+    # purpose: its ansible-playbook is the wrapper that adds ARA, and /opt/ansible/bin has the real one.
+    - name: Environment for every shell
       ansible.builtin.copy:
         dest: /etc/profile.d/uncode.sh
         mode: "0644"
         content: |
-          export PATH=/opt/ansible/bin:$PATH
+          case ":$PATH:" in *:/usr/local/bin:/opt/ansible/bin:*) ;; *) export PATH=/usr/local/bin:/opt/ansible/bin:$PATH ;; esac
+          case ":$PATH:" in *:/usr/local/krew/bin:*) ;; *) export PATH=$PATH:/usr/local/krew/bin ;; esac
           export ANSIBLE_COLLECTIONS_PATH={{ ansible_collections_path }}
+          export KREW_ROOT=/usr/local/krew
 
     # ---- helm, kubectl: not GitHub-asset shaped ----
     - name: Latest helm tag
@@ -123,6 +137,24 @@
       ansible.builtin.include_tasks: ghdeb.yml
       loop: "{{ gh_debs }}"
       loop_control: {loop_var: tool}
+
+    # ---- ansible audit: every run is logged, and reported to ARA when the server answers ----
+    - name: Ansible audit files
+      ansible.builtin.include_tasks: audit.yml
+
+    # ---- krew + plugins (arm64) ----
+    - name: krew and plugins
+      ansible.builtin.include_tasks: krew.yml
+
+    # ---- viddy (watch replacement) ----
+    - name: viddy
+      ansible.builtin.include_tasks: ghtool.yml
+      vars:
+        tool: {name: viddy, repo: sachaos/viddy, url: "https://github.com/sachaos/viddy/releases/download/{v}/viddy-{v}-linux-arm64.tar.gz", bin: "viddy"}
+
+    # ---- shell: zsh profile, git settings, kubectl plugin script ----
+    - name: zsh profile
+      ansible.builtin.include_tasks: shell.yml
 
     - name: Clean scratch
       ansible.builtin.file: {path: "{{ tmp }}", state: absent}

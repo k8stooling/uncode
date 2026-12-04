@@ -1,0 +1,69 @@
+---
+# Included by playbook.yml: the shared zsh profile for every user.
+#   {{ uncode_dir }}/oh-my-zsh, powerlevel10k   git clones, read-only and shared; /gitstatus  p10k's daemon
+#   {{ uncode_dir }}/zsh/{zshrc,p10k.zsh,kalias.zsh,gitconfig}   from {{ provision_url }}/files/zsh
+#   /etc/zsh/zshrc      sources the shared zshrc, so every zsh user gets it (a ~/.zshrc adds to it)
+#   /etc/gitconfig      includes the shared git settings; identity, signing and credentials stay in ~/.gitconfig
+#   login shell of the default user: zsh (kwtty starts the shell named in /etc/passwd)
+- name: shared directories
+  ansible.builtin.file: {path: "{{ item }}", state: directory, mode: "0755"}
+  loop: ["{{ uncode_dir }}", "{{ uncode_dir }}/zsh", "{{ uncode_dir }}/gitstatus"]
+
+- name: git clones (oh-my-zsh, powerlevel10k)
+  ansible.builtin.git:
+    repo: "{{ item.repo }}"
+    dest: "{{ uncode_dir }}/{{ item.name }}"
+    version: "{{ item.ref }}"
+    depth: 1
+    update: "{{ force_update | bool }}"
+  loop: "{{ git_clones }}"
+  failed_when: false          # a clone that cannot be fetched leaves the shell on its plain prompt, not a failed run
+  register: clones
+
+- name: shell files from {{ provision_url }}
+  ansible.builtin.get_url:
+    url: "{{ provision_url }}/files/zsh/{{ item }}"
+    dest: "{{ uncode_dir }}/zsh/{{ item }}"
+    mode: "0644"
+    force: true
+  loop: [zshrc, p10k.zsh, kalias.zsh, gitconfig]
+
+- name: "gitstatusd for powerlevel10k (its own installer: downloads the pinned daemon and checks its sha256)"
+  ansible.builtin.command:
+    cmd: "sh {{ uncode_dir }}/powerlevel10k/gitstatus/install -f"
+  environment: {GITSTATUS_CACHE_DIR: "{{ uncode_dir }}/gitstatus"}
+  args:
+    creates: "{{ uncode_dir }}/gitstatus/gitstatusd-linux-{{ ansible_architecture }}"
+  when: clones.results | selectattr('item.name', 'equalto', 'powerlevel10k') | map(attribute='failed') | first | default(true) | bool == false
+  failed_when: false
+
+- name: /etc/zsh/zshrc sources the shared profile
+  ansible.builtin.blockinfile:
+    path: /etc/zsh/zshrc
+    create: true
+    mode: "0644"
+    marker: "# {mark} uncode"
+    block: |
+      [ -r {{ uncode_dir }}/zsh/zshrc ] && . {{ uncode_dir }}/zsh/zshrc
+
+- name: /etc/gitconfig includes the shared settings
+  ansible.builtin.command:
+    cmd: "git config --system --replace-all include.path {{ uncode_dir }}/zsh/gitconfig"
+  register: gitinc
+  changed_when: false
+  failed_when: false
+
+# eza/bat/fd are packaged under other names on Debian
+- name: bat and fd under their usual names
+  ansible.builtin.file: {src: "{{ item.src }}", dest: "/usr/local/bin/{{ item.name }}", state: link}
+  loop:
+    - {src: /usr/bin/batcat, name: bat}
+    - {src: /usr/bin/fdfind, name: fd}
+  failed_when: false
+
+- name: Default login shell is zsh
+  ansible.builtin.user:
+    name: "{{ item }}"
+    shell: /usr/bin/zsh
+  loop: "{{ ['user'] if (lookup('ansible.builtin.pipe', 'getent passwd user || true') | length > 0) else [] }}"
+  failed_when: false

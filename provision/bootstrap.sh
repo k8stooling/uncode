@@ -19,13 +19,15 @@ export PATH=/opt/ansible/bin:/usr/local/bin:$PATH
 # Network: kw-init brings DHCP up in the background; then the Wisp server must answer too.
 /usr/lib/kw/net wait 2>/dev/null
 i=0
-get() { curl -fsS --max-time 20 -o "$STATE/$1.new" "$BASE/provision/$1" 2>/dev/null; }
-until get playbook.yml && get ghtool.yml && get ghdeb.yml; do
+# The playbook and the task files it includes. The rest (provision/files/...) the playbook fetches itself.
+FILES="playbook.yml ghtool.yml ghdeb.yml audit.yml krew.yml shell.yml"
+get_all() { for f in $FILES; do curl -fsS --max-time 20 -o "$STATE/$f.new" "$BASE/provision/$f" 2>/dev/null || return 1; done; }
+until get_all; do
 	i=$((i + 1))
 	[ "$i" -lt 6 ] || { log "no network or no playbook at $BASE/provision: is the Wisp port-forward up? Run it again"; exit 0; }
 	sleep 10
 done
-for f in playbook.yml ghtool.yml ghdeb.yml; do mv "$STATE/$f.new" "$STATE/$f"; done
+for f in $FILES; do mv "$STATE/$f.new" "$STATE/$f"; done
 
 log "start (force=${FORCE:-no})"
 if ! command -v uv >/dev/null 2>&1; then

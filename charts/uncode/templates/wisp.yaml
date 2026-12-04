@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/component: wisp
 data:
   config.toml: |
-    {{- .Values.wisp.config | nindent 4 }}
+    {{- tpl .Values.wisp.config . | nindent 4 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -27,7 +27,7 @@ spec:
       labels:
         {{- include "uncode.wisp.selectorLabels" . | nindent 8 }}
       annotations:
-        checksum/config: {{ .Values.wisp.config | sha256sum }}
+        checksum/config: {{ tpl .Values.wisp.config . | sha256sum }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:

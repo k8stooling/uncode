@@ -1,0 +1,75 @@
+# uncode: the shared zsh profile. ~/.zshrc sources this; put your own changes after that line.
+# Nothing here is specific to one person: it comes from provision/ of https://github.com/k8stooling/uncode.
+[[ -o interactive ]] || return
+
+U=/usr/local/share/uncode
+
+# The guest's own setup (PATH, TERM, ...) is written for sh, which a zsh login shell never reads.
+[ -r /usr/lib/kw/shrc ] && . /usr/lib/kw/shrc
+[ -r /etc/profile.d/uncode.sh ] && . /etc/profile.d/uncode.sh
+
+# A missing command is installed with apt, as the guest's bash does (kw-apt-install).
+command_not_found_handler() {
+  if [[ ${KW_AUTO_APT:-1} == 0 || ! -x /usr/local/sbin/kw-apt-install ]]; then
+    print -u2 "zsh: command not found: $1"; return 127
+  fi
+  /usr/local/sbin/kw-apt-install "$1" || return 127
+  "$@"
+}
+
+export LANG=${LANG:-C.UTF-8} COLORTERM=truecolor GIT_PAGER=cat
+
+# --- oh-my-zsh: cloned by the playbook, shared and read-only, so its cache lives in the home directory
+export ZSH=$U/oh-my-zsh
+export ZSH_CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh
+export ZSH_COMPDUMP=$ZSH_CACHE_DIR/.zcompdump
+mkdir -p $ZSH_CACHE_DIR/completions 2>/dev/null
+zstyle ':omz:update' mode disabled
+ZSH_THEME=""                       # powerlevel10k is loaded below
+plugins=(git kubectl zsh-navigation-tools)
+if [[ -r $ZSH/oh-my-zsh.sh ]]; then source $ZSH/oh-my-zsh.sh; else autoload -Uz compinit && compinit; fi
+
+HISTFILE=$HOME/.zsh_history HISTSIZE=50000 SAVEHIST=50000
+setopt HIST_IGNORE_SPACE HIST_SAVE_NO_DUPS
+
+# --- Debian packages
+[[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
+zstyle ':completion:*' menu select
+zstyle ':completion:*:descriptions' format '%F{blue}-- %d --%f'
+
+(( $+commands[fzf] )) && source <(fzf --zsh)
+export FZF_DEFAULT_OPTS="--height 40% --layout=reverse --border rounded --info=inline"
+(( $+commands[bat] )) && export FZF_CTRL_T_OPTS="--preview 'bat -n --color=always {}'" MANPAGER="sh -c 'col -bx | bat -l man -p'"
+(( $+commands[eza] )) && export FZF_ALT_C_OPTS="--preview 'eza --tree --level=1 --icons=always --color=always {}'"
+(( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
+
+# --- aliases
+if (( $+commands[eza] )); then
+  alias ls='eza -lh --icons=auto --group-directories-first'
+  alias l='eza -lah --icons=auto --group-directories-first --sort=modified'
+  alias lt='eza --tree --level=2 --icons=auto'
+fi
+(( $+commands[bat] ))    && alias cat='bat --paging=never --style=plain'
+(( $+commands[viddy] ))  && alias watch=viddy
+(( $+commands[sofka] ))  && alias k9s=sofka
+alias ducks='du -cks -- * | sort -rn | head'
+alias hy='highlight -O truecolor -s github --syntax yaml'
+alias sudo='nocorrect sudo '
+
+[[ -r $U/zsh/kalias.zsh ]] && source $U/zsh/kalias.zsh
+
+# --- prompt: powerlevel10k with the Nerd Font symbols the page ships (nerdfont-v3 codepoints)
+if [[ -r $U/powerlevel10k/powerlevel10k.zsh-theme ]]; then
+  # gitstatusd is fetched (and its sha256 checked) by the playbook with p10k's own installer; a daemon found
+  # there is used as is. Without one, p10k downloads its own into ~/.cache/gitstatus on the first prompt.
+  [[ -x $U/gitstatus/gitstatusd-linux-$(uname -m) ]] && export GITSTATUS_CACHE_DIR=$U/gitstatus
+  source $U/powerlevel10k/powerlevel10k.zsh-theme
+  [[ -r $U/zsh/p10k.zsh ]] && source $U/zsh/p10k.zsh
+  [[ -r ~/.p10k.zsh ]] && source ~/.p10k.zsh          # your own, if you have one
+  typeset -g POWERLEVEL9K_INSTANT_PROMPT=off
+fi
+
+# Last, as zsh-syntax-highlighting requires.
+[[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh

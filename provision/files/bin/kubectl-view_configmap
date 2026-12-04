@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# Fetch the ConfigMap in JSON format and parse it with jq
+kubectl get configmap "$@" -o json | jq -r '
+  if .kind == "List" then
+    "Error: Please specify a single ConfigMap."
+  elif .data then
+    .data | to_entries[] | "=== \(.key) ===\n\(.value)\n"
+  else
+    "No data found in this ConfigMap."
+  end
+'
