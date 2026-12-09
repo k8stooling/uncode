@@ -134,3 +134,16 @@ wisp:
     allow_global = true
     allow_non_global = {{ .Values.wisp.allowNonGlobal }}
     tcp_nodelay = true
+
+# Prepared data disk (a .kwsparse.gz export of a provisioned VM), offered in Settings > Data disk as
+# "Load prepared image". Lives on its own PVC, mounted at /srv/boot-image and served at /boot-image/<filename>
+# behind the same OIDC as the page. Fill it by hand:
+#   kubectl cp <file> <ns>/<pod>:/srv/boot-image/<filename> ; sha256sum <file>
+bootImage:
+  enabled: false
+  filename: ""      # file name on the PVC
+  sha256: ""        # of the file as stored (the page verifies it; empty = no check)
+  persistence:
+    storageClass: ""
+    size: 2Gi
+    accessMode: ReadWriteMany

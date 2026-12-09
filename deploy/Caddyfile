@@ -28,6 +28,9 @@
 	# Must be revalidated on every load.
 	@nocache path /vm-sw.js /vm-ws.js /index.html / /config.json /provision/*
 	header @nocache Cache-Control no-cache
+	# Prepared data disk from the PVC: revalidated, served as is (no compression of a .gz).
+	@bootimage path /boot-image/*
+	header @bootimage Cache-Control no-cache
 
 	@health path /healthz
 	respond @health "ok" 200

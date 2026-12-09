@@ -53,6 +53,10 @@ spec:
               mountPath: /srv/config.json
               subPath: config.json
               readOnly: true
+            {{- if .Values.bootImage.enabled }}
+            - name: assets
+              mountPath: /srv/boot-image
+            {{- end }}
       volumes:
         - name: data
           emptyDir: {}
@@ -61,6 +65,11 @@ spec:
         - name: runtime-config
           configMap:
             name: {{ include "uncode.fullname" . }}-config
+        {{- if .Values.bootImage.enabled }}
+        - name: assets
+          persistentVolumeClaim:
+            claimName: {{ include "uncode.fullname" . }}-assets
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

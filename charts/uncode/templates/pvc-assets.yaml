@@ -1,0 +1,19 @@
+{{- if .Values.bootImage.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "uncode.fullname" . }}-assets
+  labels:
+    {{- include "uncode.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - {{ .Values.bootImage.persistence.accessMode }}
+  {{- with .Values.bootImage.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.bootImage.persistence.size }}
+{{- end }}

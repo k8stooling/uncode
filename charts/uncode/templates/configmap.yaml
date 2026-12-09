@@ -6,4 +6,8 @@ metadata:
     {{- include "uncode.labels" . | nindent 4 }}
 data:
   config.json: |
-    {{- dict "wispServers" (.Values.config.wispServers | default list) "vm" (.Values.config.vm | default dict) "routes" .Values.config.routes "araServer" (.Values.config.araServer | default "") "banner" (tpl (.Values.config.banner | default "") . | trim) | toPrettyJson | nindent 4 }}
+    {{- $d := dict "wispServers" (.Values.config.wispServers | default list) "vm" (.Values.config.vm | default dict) "routes" .Values.config.routes "araServer" (.Values.config.araServer | default "") "banner" (tpl (.Values.config.banner | default "") . | trim) }}
+    {{- if and .Values.bootImage.enabled .Values.bootImage.filename }}
+    {{- $_ := set $d "bootImage" (dict "url" (printf "/boot-image/%s" .Values.bootImage.filename) "sha256" (.Values.bootImage.sha256 | default "") "filename" .Values.bootImage.filename) }}
+    {{- end }}
+    {{- $d | toPrettyJson | nindent 4 }}
