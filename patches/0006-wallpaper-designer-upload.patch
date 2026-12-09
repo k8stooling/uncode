@@ -1,0 +1,228 @@
+--- a/web/src/components/DesktopSettings.tsx
++++ b/web/src/components/DesktopSettings.tsx
+@@ -17,10 +17,10 @@
+ //   kw.hideConsole, default on).
+ // More desktop options go in as further groups (an H3 and their controls)
+ // in DesktopSettings below.
+-import { useState, type ReactNode } from "react";
++import { useRef, useState, type ReactNode } from "react";
+ import { AUTO_HIDE_MS, hideConsolePref, setHideConsolePref } from "../autohide.ts";
+ import {
+-	DIM_MAX, PHOTOS, PRESETS, keepRandom, morePhotos, nextRandom, photoLink, setBlur, setDim, setWallpaper, thumbUrl, useDesktop, wallpaperKey,
++	DIM_MAX, PHOTOS, PRESETS, keepRandom, morePhotos, nextRandom, photoLink, setBlur, setDim, setWallpaper, thumbUrl, uploadWallpaper, useDesktop, wallpaperKey,
+ 	type Photo, type Wallpaper,
+ } from "../desktop.ts";
+ import { useAppVisible } from "../sysapps.ts";
+@@ -70,6 +70,10 @@
+ 	const url = useDesktop((s) => (s.prefs.wallpaper.kind === "random" ? s.shown?.url : undefined));
+ 	const shownPhoto = useDesktop((s) => s.shown?.photo);
+ 	const rolling = useDesktop((s) => s.pending === "random");
++	const hasUpload = useDesktop((s) => s.hasUpload);
++	const uploadUrl = useDesktop((s) => (s.prefs.wallpaper.kind === "upload" ? s.shown?.url : undefined));
++	const uploading = useDesktop((s) => s.pending === "upload");
++	const file = useRef<HTMLInputElement>(null);
+ 	return (
+ 		<>
+ 			<div className={GRID}>
+@@ -78,11 +82,25 @@
+ 						: <span className="absolute inset-0 bg-[linear-gradient(135deg,#1d2c52,#432150_50%,#1a382f)]" />}
+ 					<span className="absolute inset-0 grid place-items-center bg-black/25 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/60%)]"><ShuffleIcon size={18} /></span>
+ 				</Tile>
++				<Tile label="Designer" w={{ kind: "designer" }}><img src={`${import.meta.env.BASE_URL}designer.webp`} alt="" draggable={false} className="absolute inset-0 size-full object-cover" /></Tile>
++				{hasUpload && (
++					<Tile label="Your image" w={{ kind: "upload" }}>
++						{uploadUrl ? <img src={uploadUrl} alt="" draggable={false} className="absolute inset-0 size-full object-cover" /> : <span className="absolute inset-0 bg-hover" />}
++					</Tile>
++				)}
+ 				<Tile label="Default" w={{ kind: "default" }}><span className="absolute inset-0" style={DEFAULT_THUMB} /></Tile>
+ 				{PRESETS.map((p) => (
+ 					<Tile key={p.id} label={p.name} w={{ kind: "preset", id: p.id }}><span className="absolute inset-0" style={{ background: p.css }} /></Tile>
+ 				))}
+ 			</div>
++			<input ref={file} id="desktop-upload-input" type="file" accept="image/*" className="sr-only" tabIndex={-1}
++				onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) void uploadWallpaper(f); }} />
++			<div className="mt-3 flex flex-wrap items-center gap-2">
++				<button id="desktop-upload" type="button" className="btn btn-sm" disabled={uploading} onClick={() => file.current?.click()}>
++					{uploading && <Spinner />}Upload image…
++				</button>
++				<span className="font-sans text-[12px] text-faint">Kept in this browser only.</span>
++			</div>
+ 			{random && (
+ 				<div className="mt-3 flex flex-wrap gap-2">
+ 					<button id="desktop-next" type="button" className="btn btn-sm" disabled={rolling} onClick={() => void nextRandom()}>
+@@ -146,7 +164,7 @@
+ 
+ /** Dim and Blur, while the wallpaper is a photo (Random's or a chosen one). */
+ function PhotoOptions() {
+-	const photo = useDesktop((s) => s.prefs.wallpaper.kind === "photo" || s.prefs.wallpaper.kind === "random");
++	const photo = useDesktop((s) => ["photo", "random", "designer", "upload"].includes(s.prefs.wallpaper.kind));
+ 	const dim = useDesktop((s) => s.prefs.dim);
+ 	const blur = useDesktop((s) => s.prefs.blur);
+ 	if (!photo) return null;
+--- a/web/src/desktop.ts
++++ b/web/src/desktop.ts
+@@ -66,7 +66,7 @@
+ 	h: number;
+ }
+ export interface Preset { id: string; name: string; css: string; luma: number }
+-export type Wallpaper = { kind: "random" } | { kind: "default" } | { kind: "preset"; id: string } | { kind: "photo"; photo: Photo };
++export type Wallpaper = { kind: "random" } | { kind: "designer" } | { kind: "upload" } | { kind: "default" } | { kind: "preset"; id: string } | { kind: "photo"; photo: Photo };
+ export interface Prefs {
+ 	wallpaper: Wallpaper;
+ 	/** The black overlay over a photo, 0 to DIM_MAX. */
+@@ -122,7 +122,7 @@
+ 	{ id: "16", author: "Paul Jarvis", w: 2500, h: 1667, src: "gkT4FfgHO5o" },
+ ];
+ 
+-export const DEFAULT_PREFS: Prefs = { wallpaper: { kind: "random" }, dim: DIM_DEFAULT, blur: false, last: null };
++export const DEFAULT_PREFS: Prefs = { wallpaper: { kind: "designer" }, dim: DIM_DEFAULT, blur: false, last: null };
+ 
+ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+ const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length < 200;
+@@ -140,8 +140,11 @@
+ 	let v: Partial<Record<keyof Prefs, unknown>>;
+ 	try { v = JSON.parse(raw ?? "{}") ?? {}; } catch { return { ...DEFAULT_PREFS }; }
+ 	const w = v.wallpaper as { kind?: unknown; id?: unknown; photo?: unknown } | undefined;
+-	let wallpaper: Wallpaper = { kind: "random" };
+-	if (w?.kind === "default") wallpaper = { kind: "default" };
++	let wallpaper: Wallpaper = { kind: "designer" };
++	if (w?.kind === "random") wallpaper = { kind: "random" };
++	else if (w?.kind === "upload") wallpaper = { kind: "upload" };
++	else if (w?.kind === "designer") wallpaper = { kind: "designer" };
++	else if (w?.kind === "default") wallpaper = { kind: "default" };
+ 	else if (w?.kind === "preset" && PRESETS.some((p) => p.id === w.id)) wallpaper = { kind: "preset", id: w.id as string };
+ 	else if (w?.kind === "photo") { const photo = parsePhoto(w.photo); if (photo) wallpaper = { kind: "photo", photo }; }
+ 	return {
+@@ -154,7 +157,7 @@
+ 
+ /** A wallpaper's identity: "random", "default", "preset:<id>", "photo:<id>". */
+ export function wallpaperKey(w: Wallpaper): string {
+-	return w.kind === "random" || w.kind === "default" ? w.kind : w.kind === "preset" ? `preset:${w.id}` : `photo:${w.photo.id}`;
++	return w.kind === "random" || w.kind === "default" || w.kind === "designer" || w.kind === "upload" ? w.kind : w.kind === "preset" ? `preset:${w.id}` : `photo:${w.photo.id}`;
+ }
+ 
+ /** Random's pick: a photo of the pool not in `not` (any, if that leaves none). */
+@@ -247,6 +250,8 @@
+ 	/** More photos from the list (Settings' More), this load only. */
+ 	more: Photo[];
+ 	moreBusy: boolean;
++	/** An uploaded image is stored in this browser. */
++	hasUpload: boolean;
+ }
+ 
+ function readPrefs(): Prefs {
+@@ -262,7 +267,7 @@
+ 	} catch { return null; }
+ }
+ 
+-export const desktop$ = createStore<State>({ prefs: readPrefs(), shown: null, pending: null, error: null, more: [], moreBusy: false });
++export const desktop$ = createStore<State>({ prefs: readPrefs(), shown: null, pending: null, error: null, more: [], moreBusy: false, hasUpload: false });
+ export function useDesktop<T>(pick: (s: State) => T): T {
+ 	return useSyncExternalStore(desktop$.subscribe, () => pick(desktop$.get()));
+ }
+@@ -306,13 +311,13 @@
+ const cacheKey = () => new URL(CACHE_PATH, location.href).href;
+ 
+ /** Decode a blob; sample its luma under the top bar (the top eighth), its mean colour and a tiny copy. */
+-async function decode(photo: Photo, blob: Blob): Promise<Ready> {
++async function decode(photo: Photo, blob: Blob, key = `photo:${photo.id}`): Promise<Ready> {
+ 	const url = URL.createObjectURL(blob);
+ 	try {
+ 		const img = new Image();
+ 		img.src = url;
+ 		await img.decode();
+-		const r: Ready = { key: `photo:${photo.id}`, url, img, photo, luma: 0.5 };
++		const r: Ready = { key, url, img, photo, luma: 0.5 };
+ 		try {
+ 			const c = document.createElement("canvas");
+ 			c.width = 32; c.height = 32;
+@@ -413,6 +418,54 @@
+ 	return true;
+ }
+ 
++/** The image bundled with the page (public/designer.webp), and the user's own (kept in the Cache API of this browser). */
++const DESIGNER_URL = `${import.meta.env.BASE_URL}designer.webp`;
++const LOCAL: Photo = { id: "0", author: "", src: "", w: 5000, h: 5000 };
++const uploadKey = () => new URL("/__kw/wallpaper-upload", location.href).href;
++
++async function uploadBlob(): Promise<Blob | undefined> {
++	try { return await (await (await openCache())?.match(uploadKey()))?.blob(); } catch { return undefined; }
++}
++
++async function loadLocal(kind: "designer" | "upload", seq: number): Promise<boolean> {
++	let blob: Blob | undefined;
++	if (kind === "designer") {
++		const r = await fetch(DESIGNER_URL);
++		if (!r.ok) throw new Error(`HTTP ${r.status}`);
++		blob = await r.blob();
++	} else blob = await uploadBlob();
++	if (!blob) throw new Error("no image");
++	const r = await decode(LOCAL, blob, kind);
++	if (seq !== loadSeq) { URL.revokeObjectURL(r.url); return false; }
++	await showPhoto(r);
++	return true;
++}
++
++/** Use an image of the user's as the wallpaper: scaled down to PHOTO_MAX, kept in this browser, never uploaded anywhere. */
++export async function uploadWallpaper(file: File): Promise<void> {
++	const seq = ++loadSeq;
++	desktop$.set({ pending: "upload", error: null });
++	try {
++		if (!file.type.startsWith("image/")) throw new Error("not an image");
++		const bmp = await createImageBitmap(file);
++		const k = Math.min(1, PHOTO_MAX / Math.max(bmp.width, bmp.height));
++		const c = document.createElement("canvas");
++		c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
++		c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
++		bmp.close();
++		const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/webp", 0.9));
++		if (!blob) throw new Error("encode");
++		const cache = await openCache();
++		await cache?.put(uploadKey(), new Response(blob, { headers: { "content-type": blob.type } }));
++		desktop$.set({ hasUpload: !!cache });
++		if (await loadLocal("upload", seq)) { commit({ wallpaper: { kind: "upload" } }); void cachePhoto(null); }
++	} catch {
++		if (seq === loadSeq) desktop$.set({ error: "That image could not be used." });
++	} finally {
++		if (seq === loadSeq) desktop$.set({ pending: null });
++	}
++}
++
+ /** Random: another photo of the pool (not the one shown, not the last pick). `quiet`: on load, no error line. */
+ async function roll(quiet = false): Promise<void> {
+ 	const seq = ++loadSeq, { shown, prefs } = desktop$.get();
+@@ -435,6 +488,18 @@
+ export async function setWallpaper(w: Wallpaper): Promise<void> {
+ 	const key = wallpaperKey(w);
+ 	if (w.kind === "random") { commit({ wallpaper: w }); return roll(); }
++	if (w.kind === "designer" || w.kind === "upload") {
++		const seq = ++loadSeq;
++		desktop$.set({ pending: key, error: null });
++		try {
++			if (await loadLocal(w.kind, seq)) { commit({ wallpaper: w }); void cachePhoto(null); }
++		} catch {
++			if (seq === loadSeq) desktop$.set({ error: "That image did not load." });
++		} finally {
++			if (seq === loadSeq) desktop$.set({ pending: null });
++		}
++		return;
++	}
+ 	if (w.kind !== "photo") {
+ 		++loadSeq;
+ 		desktop$.set({ pending: null, error: null });
+@@ -513,11 +578,15 @@
+ 	started = true;
+ 	const w = desktop$.get().prefs.wallpaper;
+ 	applyRoot(false);
++	void uploadBlob().then((b) => { if (b) desktop$.set({ hasUpload: true }); });
+ 	if (w.kind === "preset") {
+ 		const p = presetOf(w.id)!;
+ 		show({ key: wallpaperKey(w), css: p.css, luma: p.luma }, null);
+ 	} else if (w.kind === "default") {
+ 		show({ key: "default", luma: DEFAULT_LUMA }, null);
++	} else if (w.kind === "designer" || w.kind === "upload") {
++		const seq = ++loadSeq;
++		void loadLocal(w.kind, seq).catch(() => { /* the default stays */ });
+ 	} else if (w.kind === "photo") {
+ 		const seq = ++loadSeq;
+ 		void (async () => {
